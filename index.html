@@ -1,0 +1,430 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>do. — Todo App</title>
+  
+  <script src="https://unpkg.com/react@18/umd/react.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js" crossorigin></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js" crossorigin></script>
+
+  <style>
+    /* Global base resets */
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+    
+    body {
+      background: #0d0d0f;
+      margin: 0;
+    }
+
+    /* Interactive hover styles injected globally */
+    li:hover .actions-panel { 
+      opacity: 1 !important; 
+    }
+    input::placeholder { 
+      color: #444; 
+    }
+    button:active { 
+      transform: scale(0.96); 
+    }
+    
+    @keyframes slideIn {
+      from { opacity: 0; transform: translateY(-8px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+  </style>
+</head>
+<body>
+
+  <div id="root"></div>
+
+  <script type="text/babel">
+    const { useState, useEffect, useRef } = React;
+
+    const FILTERS = ["All", "Active", "Completed"];
+
+    function generateId() {
+      return Date.now().toString(36) + Math.random().toString(36).slice(2);
+    }
+
+    function TodoApp() {
+      // Lazy state initialization from sessionStorage
+      const [todos, setTodos] = useState(() => {
+        try {
+          const saved = sessionStorage.getItem("todos");
+          return saved ? JSON.parse(saved) : [
+            { id: generateId(), text: "Read assignment brief carefully", completed: true },
+            { id: generateId(), text: "Implement CRUD functionality", completed: false },
+            { id: generateId(), text: "Add filtering logic", completed: false },
+          ];
+        } catch {
+          return [];
+        }
+      });
+
+      const [filter, setFilter] = useState("All");
+      const [input, setInput] = useState("");
+      const [editingId, setEditingId] = useState(null);
+      const [editText, setEditText] = useState("");
+      const [justAdded, setJustAdded] = useState(null);
+      const inputRef = useRef(null);
+
+      // Sync state to storage on modifications
+      useEffect(() => {
+        try {
+          sessionStorage.setItem("todos", JSON.stringify(todos));
+        } catch {}
+      }, [todos]);
+
+      const filteredTodos = todos.filter((t) => {
+        if (filter === "Active") return !t.completed;
+        if (filter === "Completed") return t.completed;
+        return true;
+      });
+
+      const activeCount = todos.filter((t) => !t.completed).length;
+
+      // CREATE
+      function addTodo() {
+        const trimmed = input.trim();
+        if (!trimmed) return;
+        const newId = generateId();
+        setTodos((prev) => [{ id: newId, text: trimmed, completed: false }, ...prev]);
+        setJustAdded(newId);
+        setTimeout(() => setJustAdded(null), 600);
+        setInput("");
+        inputRef.current?.focus();
+      }
+
+      // UPDATE — toggle
+      function toggleTodo(id) {
+        setTodos((prev) =>
+          prev.map((t) => (t.id === id ? { ...t, completed: !t.completed } : t))
+        );
+      }
+
+      // UPDATE — edit text
+      function startEdit(todo) {
+        setEditingId(todo.id);
+        setEditText(todo.text);
+      }
+
+      function commitEdit(id) {
+        const trimmed = editText.trim();
+        if (trimmed) {
+          setTodos((prev) =>
+            prev.map((t) => (t.id === id ? { ...t, text: trimmed } : t))
+          );
+        }
+        setEditingId(null);
+      }
+
+      // DELETE
+      function deleteTodo(id) {
+        setTodos((prev) => prev.filter((t) => t.id !== id));
+      }
+
+      function clearCompleted() {
+        setTodos((prev) => prev.filter((t) => !t.completed));
+      }
+
+      function toggleAll() {
+        const allDone = todos.every((t) => t.completed);
+        setTodos((prev) => prev.map((t) => ({ ...t, completed: !allDone })));
+      }
+
+      return (
+        <div style={styles.page}>
+          <div style={styles.noise} />
+          <header style={styles.header}>
+            <div style={styles.headerInner}>
+              <span style={styles.badge}>Assignment 3</span>
+              <h1 style={styles.title}>
+                <span style={styles.titleAccent}>do.</span>
+              </h1>
+              <p style={styles.subtitle}>JavaScript Logic & State Management</p>
+            </div>
+          </header>
+
+          <main style={styles.main}>
+            {/* Input Row */}
+            <div style={styles.inputRow}>
+              <button style={styles.toggleAllBtn} onClick={toggleAll} title="Toggle all">
+                <svg width="18" height="18" viewBox="0 0 18 18" fill="none">
+                  <polyline points="2,9 7,14 16,4" stroke={todos.length && todos.every(t=>t.completed) ? "#6ee7b7" : "#555"} strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round"/>
+                </svg>
+              </button>
+              <input
+                ref={inputRef}
+                style={styles.input}
+                placeholder="What needs to be done?"
+                value={input}
+                onChange={(e) => setInput(e.target.value)}
+                onKeyDown={(e) => e.key === "Enter" && addTodo()}
+              />
+              <button style={styles.addBtn} onClick={addTodo}>
+                <svg width="20" height="20" viewBox="0 0 20 20" fill="none">
+                  <line x1="10" y1="3" x2="10" y2="17" stroke="white" strokeWidth="2.5" strokeLinecap="round"/>
+                  <line x1="3" y1="10" x2="17" y2="10" stroke="white" strokeWidth="2.5" strokeLinecap="round"/>
+                </svg>
+              </button>
+            </div>
+
+            {/* Filter Tabs */}
+            <div style={styles.filterRow}>
+              {FILTERS.map((f) => (
+                <button
+                  key={f}
+                  style={{ ...styles.filterBtn, ...(filter === f ? styles.filterActive : {}) }}
+                  onClick={() => setFilter(f)}
+                >
+                  {f}
+                  {f === "Active" && activeCount > 0 && (
+                    <span style={styles.filterCount}>{activeCount}</span>
+                  )}
+                </button>
+              ))}
+            </div>
+
+            {/* Todo List */}
+            <ul style={styles.list}>
+              {filteredTodos.length === 0 && (
+                <li style={styles.empty}>
+                  {filter === "Completed" ? "Nothing completed yet." : "All clear! ✓"}
+                </li>
+              )}
+              {filteredTodos.map((todo) => (
+                <li
+                  key={todo.id}
+                  style={{
+                    ...styles.item,
+                    ...(todo.completed ? styles.itemDone : {}),
+                    ...(justAdded === todo.id ? styles.itemNew : {}),
+                  }}
+                >
+                  {/* Checkbox */}
+                  <button
+                    style={{ ...styles.check, ...(todo.completed ? styles.checkDone : {}) }}
+                    onClick={() => toggleTodo(todo.id)}
+                    aria-label="Toggle complete"
+                  >
+                    {todo.completed && (
+                      <svg width="12" height="12" viewBox="0 0 12 12">
+                        <polyline points="1.5,6 5,9.5 10.5,2.5" stroke="white" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" fill="none"/>
+                      </svg>
+                    )}
+                  </button>
+
+                  {/* Text / Edit */}
+                  {editingId === todo.id ? (
+                    <input
+                      autoFocus
+                      style={styles.editInput}
+                      value={editText}
+                      onChange={(e) => setEditText(e.target.value)}
+                      onBlur={() => commitEdit(todo.id)}
+                      onKeyDown={(e) => {
+                        if (e.key === "Enter") commitEdit(todo.id);
+                        if (e.key === "Escape") setEditingId(null);
+                      }}
+                    />
+                  ) : (
+                    <span
+                      style={{ ...styles.text, ...(todo.completed ? styles.textDone : {}) }}
+                      onDoubleClick={() => startEdit(todo)}
+                      title="Double-click to edit"
+                    >
+                      {todo.text}
+                    </span>
+                  )}
+
+                  {/* Actions (Targeted via the global CSS logic using actions-panel class) */}
+                  <div className="actions-panel" style={styles.actions}>
+                    <button style={styles.actionBtn} onClick={() => startEdit(todo)} title="Edit">
+                      <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+                        <path d="M9.5 2.5l2 2L4 12H2v-2L9.5 2.5z" stroke="#888" strokeWidth="1.4" strokeLinejoin="round"/>
+                      </svg>
+                    </button>
+                    <button style={{ ...styles.actionBtn, ...styles.deleteBtn }} onClick={() => deleteTodo(todo.id)} title="Delete">
+                      <svg width="14" height="14" viewBox="0 0 14 14" fill="none">
+                        <line x1="2" y1="2" x2="12" y2="12" stroke="#f87171" strokeWidth="1.8" strokeLinecap="round"/>
+                        <line x1="12" y1="2" x2="2" y2="12" stroke="#f87171" strokeWidth="1.8" strokeLinecap="round"/>
+                      </svg>
+                    </button>
+                  </div>
+                </li>
+              ))}
+            </ul>
+
+            {/* Footer */}
+            {todos.length > 0 && (
+              <div style={styles.footer}>
+                <span style={styles.footerCount}>{activeCount} item{activeCount !== 1 ? "s" : ""} left</span>
+                {todos.some((t) => t.completed) && (
+                  <button style={styles.clearBtn} onClick={clearCompleted}>
+                    Clear completed
+                  </button>
+                )}
+              </div>
+            )}
+
+            {/* Feature chips */}
+            <div style={styles.chips}>
+              {["CRUD ✓", "Filter ✓", "State ✓", "Persist ✓"].map((c) => (
+                <span key={c} style={styles.chip}>{c}</span>
+              ))}
+            </div>
+          </main>
+        </div>
+      );
+    }
+
+    const styles = {
+      page: {
+        minHeight: "100vh",
+        background: "#0d0d0f",
+        fontFamily: "'Georgia', 'Times New Roman', serif",
+        color: "#e8e8e2",
+        position: "relative",
+        overflow: "hidden",
+      },
+      noise: {
+        position: "fixed",
+        inset: 0,
+        backgroundImage: `url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E")`,
+        pointerEvents: "none",
+        zIndex: 0,
+      },
+      header: {
+        position: "relative",
+        zIndex: 1,
+        padding: "48px 24px 32px",
+        textAlign: "center",
+        borderBottom: "1px solid #1e1e22",
+      },
+      headerInner: { maxWidth: 520, margin: "0 auto" },
+      badge: {
+        display: "inline-block",
+        background: "#1a1a20",
+        border: "1px solid #2e2e38",
+        borderRadius: 4,
+        padding: "3px 10px",
+        fontSize: 11,
+        letterSpacing: "0.12em",
+        textTransform: "uppercase",
+        color: "#6ee7b7",
+        marginBottom: 16,
+        fontFamily: "monospace",
+      },
+      title: { margin: "0 0 6px", lineHeight: 1 },
+      titleAccent: {
+        fontSize: 72,
+        fontStyle: "italic",
+        fontWeight: 700,
+        background: "linear-gradient(135deg, #f9fafb 30%, #6ee7b7)",
+        WebkitBackgroundClip: "text",
+        WebkitTextFillColor: "transparent",
+        letterSpacing: "-3px",
+      },
+      subtitle: {
+        margin: 0,
+        fontSize: 13,
+        color: "#555",
+        letterSpacing: "0.05em",
+        fontFamily: "monospace",
+        textTransform: "uppercase",
+      },
+      main: {
+        position: "relative",
+        zIndex: 1,
+        maxWidth: 520,
+        margin: "0 auto",
+        padding: "32px 20px 60px",
+      },
+      inputRow: { display: "flex", alignItems: "center", gap: 10, marginBottom: 12 },
+      toggleAllBtn: {
+        width: 36,
+        height: 36,
+        borderRadius: 8,
+        background: "#1a1a20",
+        border: "1px solid #2a2a32",
+        cursor: "pointer",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+      },
+      input: {
+        flex: 1,
+        background: "#13131a",
+        border: "1px solid #2a2a32",
+        borderRadius: 10,
+        padding: "12px 16px",
+        fontSize: 15,
+        color: "#e8e8e2",
+        outline: "none",
+        fontFamily: "inherit",
+        transition: "border-color 0.2s",
+      },
+      addBtn: {
+        width: 44,
+        height: 44,
+        borderRadius: 10,
+        background: "linear-gradient(135deg, #059669, #10b981)",
+        border: "none",
+        cursor: "pointer",
+        display: "flex",
+        alignItems: "center",
+        justifyContent: "center",
+        flexShrink: 0,
+        transition: "opacity 0.15s",
+      },
+      filterRow: { display: "flex", gap: 6, marginBottom: 16 },
+      filterBtn: {
+        padding: "6px 16px",
+        borderRadius: 20,
+        border: "1px solid #2a2a32",
+        background: "transparent",
+        color: "#666",
+        cursor: "pointer",
+        fontSize: 13,
+        fontFamily: "monospace",
+        letterSpacing: "0.04em",
+        display: "flex",
+        alignItems: "center",
+        gap: 6,
+        transition: "all 0.15s",
+      },
+      filterActive: { background: "#1e1e28", borderColor: "#6ee7b7", color: "#6ee7b7" },
+      filterCount: { background: "#6ee7b7", color: "#0d0d0f", borderRadius: 10, padding: "1px 7px", fontSize: 11, fontWeight: 700 },
+      list: { listStyle: "none", margin: 0, padding: 0, display: "flex", flexDirection: "column", gap: 6 },
+      empty: { textAlign: "center", color: "#444", padding: "32px 0", fontStyle: "italic", fontSize: 15 },
+      item: { display: "flex", alignItems: "center", gap: 12, padding: "13px 14px", background: "#13131a", border: "1px solid #1e1e26", borderRadius: 10, transition: "all 0.2s" },
+      itemDone: { opacity: 0.5 },
+      itemNew: { borderColor: "#6ee7b7", background: "#0e1a14" },
+      check: { width: 22, height: 22, borderRadius: 6, border: "2px solid #2e2e38", background: "transparent", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", flexShrink: 0, transition: "all 0.15s" },
+      checkDone: { background: "#059669", borderColor: "#059669" },
+      text: { flex: 1, fontSize: 15, lineHeight: 1.4, cursor: "default", userSelect: "none" },
+      textDone: { textDecoration: "line-through", color: "#666" },
+      editInput: { flex: 1, background: "#0d0d14", border: "1px solid #6ee7b7", borderRadius: 6, padding: "4px 10px", fontSize: 15, color: "#e8e8e2", outline: "none", fontFamily: "inherit" },
+      actions: { display: "flex", gap: 4, opacity: 0, transition: "opacity 0.15s" },
+      actionBtn: { width: 28, height: 28, borderRadius: 6, background: "#1a1a22", border: "1px solid #2a2a32", cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center" },
+      deleteBtn: {},
+      footer: { display: "flex", justifyContent: "space-between", alignItems: "center", padding: "12px 4px 0", borderTop: "1px solid #1e1e22", marginTop: 8 },
+      footerCount: { fontSize: 12, color: "#555", fontFamily: "monospace" },
+      clearBtn: { background: "none", border: "none", color: "#555", cursor: "pointer", fontSize: 12, fontFamily: "monospace", textDecoration: "underline", padding: 0 },
+      chips: { display: "flex", gap: 8, flexWrap: "wrap", marginTop: 32, justifyContent: "center" },
+      chip: { background: "#0e1a14", border: "1px solid #1a3328", borderRadius: 20, padding: "4px 12px", fontSize: 11, color: "#6ee7b7", fontFamily: "monospace", letterSpacing: "0.06em" },
+    };
+
+    // Render the React app into the DOM container
+    const root = ReactDOM.createRoot(document.getElementById('root'));
+    root.render(<TodoApp />);
+  </script>
+</body>
+</html>
